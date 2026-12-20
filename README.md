@@ -44,6 +44,10 @@
 | [한국은행 ECOS](https://ecos.bok.or.kr/) | 잔여이익모형(RIM) 비교용 국고채 10년물 수익률 |
 
 - 자료별 이용조건과 재배포 권리를 고려해 원본 데이터 파일, 종목별 예측 및 거래 데이터 파일, 학습 객체, 앱 스냅샷 비공개
+- FnGuide 원자료(`data/raw/daily.parquet`, `data/raw/quarterly.parquet`)는 라이선스상 재배포가 제한될 수 있어 저장소에 포함하지 않음
+  - `daily.parquet`: 종목·거래일별 기준가, 종가, 거래량, 시가총액
+  - `quarterly.parquet`: 종목·회계분기별 결산월, BPS, ROE 등 재무 지표
+  - `.gitignore`에서 `data/`와 `*.parquet`를 제외해 실수로 올라가지 않게 함
 
 ## Research Design
 
@@ -131,6 +135,25 @@ flowchart LR
 - 배당을 반영한 포트폴리오와 배당을 제외한 가격지수의 비교 기준 차이
 - 편도 0.15% 기준으로 순손익 상위 한 종목이 VQM 손익의 36.8%를 차지했으며 일부 거래정지와 상장폐지 정산에는 확인 한계 존재
 - 할인 축소는 피어 배수와 장부가치 변화에도 영향받으므로 사업 가치 개선의 직접 근거로 해석하기 어려움
+
+## How to Run
+
+데이터 사용권이 있는 환경에서 저장소 루트 기준으로 실행. 각 모듈의 인자는 `--help`로 확인
+
+| 순서 | 단계 | 실행 | 결과 |
+| ---: | --- | --- | --- |
+| 1 | 환경 준비 | `python -m pip install -r requirements.txt`, `.env.example`을 복사해 사용하는 API 키만 입력 | 실행 환경 |
+| 2 | 원자료 배치 | FnGuide `data/raw/daily.parquet`, `data/raw/quarterly.parquet`를 별도 확보해 배치. ECOS 국고채 수익률은 `data/processed/ecos/risk_free_rate_daily.csv` | 입력 데이터 |
+| 3 | 공시 수집 | `src.preprocessing.collect_filing_history` → `src.preprocessing.collect_filing_financials` | 공시 접수 이력과 분기 재무 |
+| 4 | PIT 전처리 | `src.preprocessing.final_preprocessing` → `src.preprocessing.survivorship_recovery` | 공시 가용일 기준 패널, 상장폐지 기업 복구 |
+| 5 | 가치평가 입력 | `src.preprocessing.rim.run_rim_inputs` → `src.analysis.run_m1_m4_quarterly` → `src.preprocessing.vqcm_final_panel` | RIM, 피어 신호 M1–M4, 최종 월별 패널 |
+| 6 | 모형 비교 | `src.analysis.vqcm_feature_selection` → `src.analysis.vqcm_baseline` → `src.analysis.vqcm_ablation` → `src.analysis.vqm_weight_optimization` | 학습·검증 기간 모형 비교, 전략 고정 |
+| 7 | 독립 평가 | `python -m src.analysis.final_oos_backtest --no-figures` | 2024–2026 Rank IC, 1억 원 모의투자 (편도 0.15%) |
+| 8 | 테스트 | `python -m pytest -q` | 가상 입력 기반 회귀 테스트 |
+| 9 | 앱 실행 | `python -m pip install -r app/requirements.txt`, `python -m streamlit run app/app.py` | VALUE QUEST 대시보드 |
+
+- 3–6단계 모듈은 `python -m <모듈>`로 실행
+- 입력 경로, 설정 파일, 사후 분석 순서는 [재현 안내](docs/reproduction.md) 참고
 
 ## Repository Structure
 
